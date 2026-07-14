@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>Suivi RTT</title>
+  <style>
+    :root{--bg:#f5f7fb;--card:#fff;--text:#132238;--muted:#6b7a90;--primary:#2563eb;--good:#16a34a;--bad:#dc2626;--line:#e5eaf2;--shadow:0 10px 30px rgba(15,23,42,.08)}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+    .wrap{max-width:820px;margin:0 auto;padding:16px}
+    h1{font-size:1.4rem;margin:4px 0 12px}
+    .grid{display:grid;gap:12px}
+    .cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:var(--shadow)}
+    .label{font-size:.85rem;color:var(--muted)}
+    .value{font-size:2.2rem;font-weight:800;line-height:1.1;margin-top:6px}
+    .value.good{color:var(--good)}
+    .value.bad{color:var(--bad)}
+    .sub{margin-top:6px;color:var(--muted);font-size:.95rem}
+    .form{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end}
+    .field{display:flex;flex-direction:column;gap:6px}
+    label{font-size:.9rem;color:var(--muted)}
+    input,button{width:100%;border-radius:14px;border:1px solid var(--line);padding:14px 12px;font:inherit;background:#fff}
+    button{background:var(--primary);color:#fff;border:none;font-weight:700}
+    button.secondary{background:#fff;color:var(--text);border:1px solid var(--line)}
+    .small{font-size:.88rem;color:var(--muted)}
+    .toolbar{display:flex;gap:10px;flex-wrap:wrap}
+    .list{display:grid;gap:10px}
+    .row{display:grid;grid-template-columns:1.2fr 1.2fr .7fr .8fr auto;gap:8px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fff}
+    .pill{display:inline-block;padding:6px 10px;border-radius:999px;background:#eef2ff;color:#3730a3;font-size:.82rem;font-weight:700}
+    .empty{padding:16px;border:1px dashed var(--line);border-radius:14px;color:var(--muted);background:#fff}
+    @media (max-width:720px){.cards,.form,.row{grid-template-columns:1fr}.value{font-size:2rem}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Suivi RTT</h1>
+
+  <div class="grid cards">
+    <div class="card">
+      <div class="label">RTT restant</div>
+      <div id="remaining" class="value good">10</div>
+      <div id="year" class="sub">Année 2026</div>
+    </div>
+    <div class="card">
+      <div class="label">RTT pris</div>
+      <div id="taken" class="value bad">0</div>
+      <div class="sub">Base annuelle : 10 RTT</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <div class="label" style="margin-bottom:10px">Ajouter un RTT</div>
+    <div class="form">
+      <div class="field">
+        <label for="start">Date de début</label>
+        <input id="start" type="date">
+      </div>
+      <div class="field">
+        <label for="end">Date de fin</label>
+        <input id="end" type="date">
+      </div>
+      <button id="addBtn">Valider</button>
+    </div>
+    <div class="small" style="margin-top:10px">Le nombre de jours est calculé automatiquement. Un jour RTT = 1 journée décomptée.</div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <div class="toolbar">
+      <button id="resetBtn" class="secondary">Réinitialiser l’historique</button>
+      <span class="pill">Réinitialisation automatique au 1er janvier</span>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <div class="label" style="margin-bottom:10px">Historique</div>
+    <div id="list" class="list"></div>
+  </div>
+</div>
+
+<script>
+  const MAX = 10;
+  const key = 'rtt_app_v1';
+  const currentYear = new Date().getFullYear();
+  const saved = JSON.parse(localStorage.getItem(key) || '{}');
+  const state = (saved.year === currentYear && Array.isArray(saved.items)) ? saved : { year: currentYear, items: [] };
+
+  function save() {
+    localStorage.setItem(key, JSON.stringify(state));
+  }
+
+  function daysBetween(a, b) {
+    const s = new Date(a + 'T00:00:00');
+    const e = new Date(b + 'T00:00:00');
+    const d = Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1;
+    return Math.max(1, d);
+  }
+
+  function render() {
+    const taken = state.items.reduce((n, x) => n + x.days, 0);
+    const remaining = Math.max(0, MAX - taken);
+
+    document.getElementById('remaining').textContent = remaining;
+    document.getElementById('taken').textContent = taken;
+    document.getElementById('year').textContent = 'Année ' + state.year;
+
+    const list = document.getElementById('list');
+    if (!state.items.length) {
+      list.innerHTML = '<div class="empty">Aucun RTT enregistré pour le moment.</div>';
+      return;
+    }
+
+    list.innerHTML = state.items.map((x, i) =>
+      `<div class="row">
+        <div><strong>${x.start}</strong></div>
+        <div><strong>${x.end}</strong></div>
+        <div>${x.days} j</div>
+        <div>${x.year}</div>
+        <button class="secondary" data-i="${i}">Supprimer</button>
+      </div>`
+    ).join('');
+
+    document.querySelectorAll('[data-i]').forEach(btn => {
+      btn.onclick = () => {
+        state.items.splice(+btn.dataset.i, 1);
+        save();
+        render();
+      };
+    });
+  }
+
+  document.getElementById('addBtn').onclick = () => {
+    const s = document.getElementById('start').value;
+    const e = document.getElementById('end').value;
+
+    if (!s || !e) {
+      alert('Renseigne les deux dates.');
+      return;
+    }
+    if (e < s) {
+      alert('La date de fin doit être après la date de début.');
+      return;
+    }
+
+    const year = new Date(s + 'T00:00:00').getFullYear();
+    if (year !== state.year) {
+      state.year = year;
+      state.items = [];
+    }
+
+    const days = daysBetween(s, e);
+    const taken = state.items.reduce((n, x) => n + x.days, 0);
+
+    if (taken + days > MAX) {
+      if (!confirm('Ce RTT dépasse le compteur restant. Continuer ?')) return;
+    }
+
+    state.items.push({ start: s, end: e, days, year: state.year, ts: Date.now() });
+    save();
+    render();
+    document.getElementById('start').value = '';
+    document.getElementById('end').value = '';
+  };
+
+  document.getElementById('resetBtn').onclick = () => {
+    if (confirm('Supprimer tout l’historique de l’année en cours ?')) {
+      state.items = [];
+      save();
+      render();
+    }
+  };
+
+  render();
+</script>
+</body>
+</html>
